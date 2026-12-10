@@ -1,65 +1,185 @@
 # AGENTS.md — Eclipse (Screen Dimmer App)
 
-## 1. Identidad y Arquitectura del Proyecto
+> Documento de referencia para agentes y colaboradores. Describe la arquitectura real (fases 1–4 completadas) y las reglas que **nunca** deben romperse.
+
+## 1. Identidad y arquitectura
+
 - **Nombre de la app:** Eclipse
-- **Propósito:** Reducir el brillo de la pantalla por debajo del mínimo del hardware para uso nocturno sin fatiga visual.
-- **Privacidad:** 100% local y offline. No utiliza servidores, analíticas ni cuentas de usuario.
-- **Stack Tecnológico:**
-    - **Lenguaje:** Kotlin (100%)
-    - **UI:** Jetpack Compose + Material 3 (arquitectura Single-Activity)
-    - **Arquitectura:** MVVM con `StateFlow` (inyección manual o `ViewModelProvider.Factory`; evitar librerías pesadas innecesarias como Dagger/Hilt)
-    - **Persistencia local:** Jetpack DataStore (`Preferences DataStore`) para guardar el último nivel de opacidad, tinte cálido y presets.
-    - **SDK:** `minSdk = 26` (Android 8.0) | `targetSdk = 35`+
+- **Paquete / applicationId:** `com.ryuhei.eclipse`
+- **Propósito:** reducir el brillo de la pantalla por debajo del mínimo del hardware para uso nocturno sin fatiga visual.
+- **Privacidad:** 100 % local y offline. Sin servidores, cuentas, analíticas ni permisos de red.
+- **Stack:**
+  - Kotlin 100 %, Jetpack Compose + Material 3, Single-Activity.
+  - MVVM con `StateFlow` e inyección manual (`ViewModelProvider.Factory`). No añadir Dagger/Hilt.
+  - Persistencia: Jetpack DataStore (Preferences), fichero `eclipse_prefs`.
+  - `minSdk = 26` (Android 8.0) · `compileSdk`/`targetSdk = 37` · Java 11 en `compileOptions`.
+  - Compose BOM `2026.02.01`, Kotlin `2.2.10`, AGP `9.4.1`, DataStore `1.3.0`, Lifecycle `2.11.0`.
+- **Fuente única de verdad:** `DimmerStateHolder` (`dimmer/DimmerStateHolder.kt`) expone `StateFlow<DimmerState>` inmutable. La UI, el servicio y el mosaico lo comparten; ningún componente guarda una copia propia del estado.
+- **Rendimiento:** el overlay es una única `View` ya montada que se actualiza en caliente. Nunca se remueve ni se vuelve a añadir al mover un slider.
 
 ---
 
-## 2. Funcionalidades Principales
-1. **Control de brillo del sistema:** Lectura y escritura de `Settings.System.SCREEN_BRIGHTNESS` (rango `0..255`) mediante el permiso `WRITE_SETTINGS`.
-2. **Filtro oscuro por encima de todo (`Overlay`):** Una `View` negra semitransparente añadida al `WindowManager` con `WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY` para atenuar la pantalla más allá del mínimo físico del panel.
-3. **Servicio en primer plano (`DimmerForegroundService`):** Mantiene activo el overlay sin que el sistema lo cierre en segundo plano.
-4. **Tinte cálido opcional y Presets:** Posibilidad de mezclar un ligero tono ámbar/cálido sobre el negro y botones de acceso rápido (ej. *Lectura 30%*, *Noche 60%*, *Eclipse Total 80%*).
-5. **Ajustes Rápidos (`TileService`):** Un mosaico en la barra de notificaciones del sistema para encender o apagar Eclipse sin abrir la aplicación.
+## 2. Mapa del código
+
+```text
+app/src/main/java/com/ryuhei/eclipse/
+├── MainActivity.kt                    # Edge-to-edge, tema y composición raíz
+├── data/
+│   └── DimmerPreferencesRepository.kt # DataStore: opacity y warmth saneados
+├── dimmer/
+│   ├── DimmerStateHolder.kt           # Estado compartido e invariantes
+│   ├── DimmerForegroundService.kt     # FGS, overlay pasivo y notificación
+│   ├── SystemBrightnessManager.kt     # Brillo físico seguro + ContentObserver
+│   └── EclipseTileService.kt          # Mosaico de Ajustes Rápidos
+├── permissions/
+│   └── PermissionManager.kt           # PermissionStatus e intents del sistema
+└── ui/
+    ├── dimmer/
+    │   ├── DimmerControlScreen.kt     # Estado, presets y sliders
+    │   └── DimmerViewModel.kt         # Combinación de flujos y acciones
+    ├── permissions/
+    │   └── PermissionsScreen.kt       # Puerta de permisos + revalidación
+    └── theme/                         # Tema oscuro de alto contraste
+```
+
+### Responsabilidades clave
+
+- **`MainActivity`:** aplica `EclipseTheme` y compone `PermissionsScreen(grantedContent = { DimmerControlScreen() })`.
+- **`PermissionManager`:** `PermissionStatus` (`writeSettingsGranted`, `overlayGranted`, `notificationsGranted`, `allGranted`) y helpers sin excepciones. Notificaciones solo son permiso runtime en API 33+.
+- **`DimmerPreferencesRepository`:** claves `opacity` y `warmth` en `eclipse_prefs`. Valores por defecto `0.40f` y `0.15f`. Sanea al leer y al escribir (`coerceIn`). Tolera `IOException` con `emptyPreferences()`.
+- **`DimmerStateHolder`:** constantes `MIN_OPACITY = 0.0f`, `MAX_OPACITY = 0.80f`, `INITIAL_OPACITY = 0.40f`, `INITIAL_WARMTH = 0.15f`. `setActive(false)` limpia también `isPaused`.
+- **`DimmerForegroundService`:**
+  - Carga las preferencias en `onCreate()` y **espera** (`preferencesLoadJob.join()`) antes de montar el overlay.
+  - Comprueba `Settings.canDrawOverlays` en `onStartCommand`; si falta, se detiene sin lanzar.
+  - Renderiza el estado sobre la misma `View`; pausado = `View.GONE`, activo = `View.VISIBLE`.
+  - Acciones de notificación: `ACTION_TOGGLE_PAUSE` y `ACTION_STOP`.
+  - `onDestroy()` cancela jobs/scopes, elimina la vista con `try-catch (IllegalArgumentException)`, limpia referencias y marca el estado inactivo.
+- **`SystemBrightnessManager`:** lectura con valor por defecto `128`; `setBrightness()` devuelve `false` sin permiso, pasa automático a manual y escribe `coerceIn(0, 255)`. `observeBrightness()` y `observeAutoBrightness()` usan `callbackFlow` + `ContentObserver` con `awaitClose`.
+- **`DimmerViewModel`:** combina estado del filtro, brillo, modo automático y aviso de sobrescritura en `StateFlow<DimmerUiState>`. Carga las preferencias al iniciar. Guarda con *debounce* de 200 ms; presets y encendido guardan de inmediato. `toggleService`, `togglePause`, `onSystemBrightnessChange`, `onOpacityChange`, `onWarmthChange`, `applyPreset`.
+- **`DimmerControlScreen`:** tarjeta de estado, botón principal de 56.dp, pausa de 48.dp, tres presets de 48.dp y tres sliders con porcentaje y `contentDescription`.
+- **`EclipseTileService`:** `CoroutineScope` propio creado en `onStartListening()` y cancelado en `onStopListening()`/`onDestroy()`. Estados: activo → `STATE_ACTIVE` + `Filtro N%`; pausado → `STATE_INACTIVE` + `Pausado`; apagado → `STATE_INACTIVE` + `Apagado`. `subtitle` solo en API 29+. Al pulsar sin overlay abre `MainActivity`; apagado inicia el servicio; pausado lo reanuda; activo lo detiene.
 
 ---
 
-## 3. Reglas Estrictas de Seguridad
-- **Cero acceso a Internet:** NUNCA declares `android.permission.INTERNET` ni `ACCESS_NETWORK_STATE` en `AndroidManifest.xml`. La app debe estar aislada de la red a nivel de sistema operativo.
-- **Componentes privados:** Declara `android:exported="false"` en `DimmerForegroundService` y en cualquier `BroadcastReceiver` interno para que ninguna otra app pueda manipular el servicio.
-- **Protección del TileService:** El `QuickSettingsTileService` debe llevar `android:exported="true"` protegido explícitamente con `android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"`.
-- **Overlay 100% pasivo (Anti-Tapjacking):** La ventana del `WindowManager` DEBE incluir siempre:
-    - `WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE`
-    - `WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE`
-    - `WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN`
-    - `WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS` (para cubrir también la barra de estado y la barra de navegación sin dejar franjas brillantes).
+## 3. Funcionalidades implementadas
+
+1. **Control de brillo del sistema:** lectura/escritura de `Settings.System.SCREEN_BRIGHTNESS` (`0..255`) con `WRITE_SETTINGS`.
+2. **Filtro por encima de todo:** `View` semitransparente en `WindowManager` con `TYPE_APPLICATION_OVERLAY`.
+3. **Servicio en primer plano:** mantiene el overlay fuera del ciclo de vida de la activity.
+4. **Tinte cálido y presets:** *Lectura* (0.30 / 0.25), *Noche* (0.55 / 0.45) y *Eclipse Total* (0.80 / 0.30).
+5. **Ajustes Rápidos:** mosaico para encender, reanudar o apagar sin abrir la app.
+6. **Persistencia local:** filtro y tinte sobreviven a reinicios; el servicio los aplica antes del primer frame.
+7. **Icono propio:** adaptativo (`mipmap-anydpi`), capa foreground rasterizada, respaldo legacy y monocromo para iconos temáticos.
 
 ---
 
-## 4. Accesibilidad y Mecanismos Anti-Bloqueo (Failsafes)
-- **Tope estricto de opacidad (`alpha <= 0.80f`):**
-    - **Regla crítica:** Nunca permitas que la opacidad del filtro supere el **80% (`0.80f`)**. En Android 12+, las ventanas superpuestas con opacidad superior al umbral del sistema provocan que Android bloquee los toques por seguridad, dejando el teléfono inutilizable.
-    - Si un slider o preset intenta pasar de `0.80f`, aplica `coerceIn(0.0f, 0.80f)`.
-- **Botón de Pausa Rápida en la Notificación:**
-    - Android bloquea botones sensibles del sistema (como instalar APKs o conceder permisos a otras apps) cuando detecta un overlay activo (*"Se ha detectado una superposición de pantalla"*).
-    - La notificación persistente de `DimmerForegroundService` DEBE incluir una acción directa de **"Pausar / Reanudar"** y otra de **"Apagar"** para desactivar la capa visual en un toque sin entrar a la app.
-- **Accesibilidad Visual y Táctil (UI):**
-    - Usa un tema oscuro de alto contraste en Compose para que los controles sigan siendo legibles incluso cuando el filtro esté activo.
-    - Todo elemento interactivo (botones, switches, sliders) debe tener un área táctil mínima de `48.dp`.
-    - Incluye `contentDescription` descriptivos en todos los iconos y estados para compatibilidad con TalkBack.
+## 4. Reglas estrictas de seguridad (no negociables)
+
+- **Cero acceso a Internet:** NUNCA declares `android.permission.INTERNET` ni `android.permission.ACCESS_NETWORK_STATE`. No añadas librerías que exijan red.
+- **Componentes privados:** `DimmerForegroundService` debe ser `android:exported="false"`. Cualquier `BroadcastReceiver` interno también. No hay receivers exportados.
+- **Mosaico protegido:** `EclipseTileService` debe llevar:
+  - `android:exported="true"`
+  - `android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"`
+  - `<intent-filter>` con `android.service.quicksettings.action.QS_TILE`
+- **Activity:** `MainActivity` es la única activity exportada (launcher). No añadir activities exportadas sin justificación.
+- **Overlay 100 % pasivo (anti-tapjacking):** la ventana DEBE incluir siempre:
+  - `FLAG_NOT_FOCUSABLE`
+  - `FLAG_NOT_TOUCHABLE`
+  - `FLAG_LAYOUT_IN_SCREEN`
+  - `FLAG_LAYOUT_NO_LIMITS`
+- **PendingIntents:** siempre inmutables (`FLAG_IMMUTABLE`) y con paquete explícito (`setPackage`).
+- **Permisos:** solo los ya declarados (`WRITE_SETTINGS`, `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`). Cualquier permiso nuevo requiere justificación y revisión.
+- **Sin `!!`:** prohibido en Kotlin. Usa `?.`, valores por defecto o `requireNotNull` con mensaje.
 
 ---
 
-## 5. Buenas Prácticas de Implementación en Android
-- **Actualización fluida sin parpadeos:** Cuando el usuario mueva el slider de intensidad, actualiza el color/alpha directamente sobre la instancia `View` ya montada en `WindowManager` (`overlayView.setBackgroundColor(...)`). NUNCA remuevas y vuelvas a añadir la vista en cada cambio del slider.
-- **Compatibilidad Android 14+ (Foreground Service):**
-    - Declara `android:foregroundServiceType="specialUse"` en el `<service>` dentro de `AndroidManifest.xml`.
-    - Añade dentro del `<service>` la etiqueta `<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="screen_dimmer_overlay" />`.
-- **Limpieza garantizada del ciclo de vida:**
-    - En `DimmerForegroundService.onDestroy()`, remueve la vista del `WindowManager` dentro de un bloque `try-catch (e: IllegalArgumentException)` para evitar cierres forzosos si la vista ya no estaba adjunta, y limpia las referencias a `View` para evitar fugas de memoria (*memory leaks*).
-- **Seguridad de tipos:** Prohibido usar el operador `!!` en Kotlin. Usa llamadas seguras (`?.`), `requireNotNull` con mensajes claros o valores por defecto.
+## 5. Failsafes y accesibilidad
+
+- **Tope estricto de opacidad `0.80f`:**
+  - Es una regla crítica: por encima del 80 % Android 12+ puede bloquear los toques y dejar el teléfono inutilizable.
+  - Todo slider, preset, estado persistido o valor externo pasa por `coerceIn(0.0f, 0.80f)`.
+- **Pausa inmediata:**
+  - La notificación del servicio DEBE incluir **Pausar / Reanudar** y **Apagar**.
+  - El mosaico también debe permitir apagar o reanudar sin abrir la app.
+- **UI y TalkBack:**
+  - Tema oscuro de alto contraste, legible incluso con el filtro activo.
+  - Área táctil mínima de `48.dp` en botones, switches y sliders.
+  - `contentDescription` descriptivo en iconos, sliders y estados; porcentajes visibles.
+  - Usar `WindowInsets.safeDrawing` y `verticalScroll` para no quedar bajo barras ni recortes.
+- **Textos:** siempre en `strings.xml`; nada de texto de UI incrustado en Kotlin.
 
 ---
 
-## 6. Reglas de Trabajo para los Agentes
-1. **Desarrollo incremental:** Implementa una fase a la vez (1: Permisos → 2: Servicio y Overlay → 3: UI y DataStore → 4: TileService). No reescribas archivos no relacionados con la fase actual.
-2. **Validación previa de permisos:** Antes de modificar `Settings.System` o llamar a `windowManager.addView()`, verifica siempre `Settings.System.canWrite(context)` y `Settings.canDrawOverlays(context)`. Si falta alguno, redirige al usuario a la pantalla de permisos en lugar de lanzar una excepción.
-3. **Verificación de compilación:** Tras cada cambio estructural, ejecuta `./gradlew assembleDebug` para confirmar que no hay errores de compilación ni referencias rotas antes de dar la tarea por terminada.
+## 6. Buenas prácticas de implementación
+
+- **Actualización fluida:** modifica color/alpha sobre la `View` ya montada. Nunca recrees el overlay al cambiar opacidad, tinte o pausa.
+- **Orden de arranque:** preferencias → overlay → `setActive(true)`. Si el servicio arranca desde el mosaico o la notificación, el primer frame debe usar los valores guardados.
+- **Comprobación previa de permisos:** antes de `Settings.System` o `addView()` verifica `Settings.System.canWrite()` y `Settings.canDrawOverlays()`. Si falta, redirige a Ajustes en lugar de lanzar excepciones.
+- **Guardas de API obligatorias:**
+  - API 29 (`Q`): `Tile.subtitle`.
+  - API 33 (`TIRAMISU`): `POST_NOTIFICATIONS` en runtime e iconos temáticos.
+  - API 34 (`UPSIDE_DOWN_CAKE`): `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`, `startActivityAndCollapse(PendingIntent)` y tipo `specialUse` en el manifiesto.
+- **Android 14+ (FGS):** mantén `android:foregroundServiceType="specialUse"` y la propiedad `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE = "screen_dimmer_overlay"`.
+- **Ciclo de vida:** cancela jobs y scopes en `onDestroy()`; cierra `ContentObserver` con `awaitClose`; limpia referencias a `View` y `WindowManager` para evitar fugas.
+- **Servicio seguro:** usa `ServiceCompat.startForeground` y captura `IllegalStateException`/`SecurityException`; detén el servicio con `stopSelfSafely()`.
+- **Sin dependencias innecesarias:** antes de añadir una librería, justifica el peso y el impacto en privacidad/APK. Nunca dependencias con red.
+- **Iconografía:** el icono adaptativo vive en `mipmap-anydpi` con foreground en `mipmap-*` y color `ic_launcher_background`. No reintroduzcas el icono de plantilla de Android.
+
+---
+
+## 7. Validación obligatoria
+
+Tras cada cambio estructural (y antes de dar una tarea por terminada):
+
+```powershell
+.\gradlew.bat assembleDebug --console=plain
+.\gradlew.bat lintDebug --console=plain
+```
+
+En macOS/Linux:
+
+```bash
+./gradlew assembleDebug
+./gradlew lintDebug
+```
+
+Checklist mínima:
+
+- [ ] `assembleDebug` termina con `BUILD SUCCESSFUL`.
+- [ ] `lintDebug` termina sin errores (las advertencias nuevas deben justificarse o corregirse).
+- [ ] No hay `!!` en `app/src/main/java`.
+- [ ] El manifiesto fusionado no contiene `INTERNET` ni `ACCESS_NETWORK_STATE`.
+- [ ] `DimmerForegroundService` sigue `exported="false"` y el mosaico conserva `BIND_QUICK_SETTINGS_TILE`.
+- [ ] La opacidad efectiva nunca supera `0.80f`.
+- [ ] La UI sigue siendo usable con TalkBack y áreas táctiles de `48.dp`.
+
+---
+
+## 8. Convenciones de commits y documentación
+
+- **Un commit por cambio lógico.** No mezcles refactors, features y documentación no relacionada.
+- **Mensajes descriptivos** con formato `tipo(alcance): resumen en imperativo` y cuerpo en viñetas cuando aporte contexto:
+
+```text
+feat(brightness): sincronizar el slider con el brillo del sistema
+
+- Observa SCREEN_BRIGHTNESS con ContentObserver
+- Pasa el brillo automático a manual al escribir
+- Devuelve false sin lanzar si falta WRITE_SETTINGS
+```
+
+Tipos: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`. Prohibidos mensajes genéricos como `cambios`, `update`, `fix` o `mejoras`.
+- **No subir ruido local:** `.idea/` (incluido `vcs.xml`), `build/`, `local.properties`, `.gradle/` y APKs quedan fuera de Git.
+- **Documentación sincronizada:** si cambian arquitectura, permisos, comportamiento del servicio, UI o flujo de trabajo, actualiza `README.md` y este `AGENTS.md` en el mismo cambio.
+- **Ramas:** `feature/...`, `fix/...`, `docs/...`; `main` siempre compilable.
+
+---
+
+## 9. Reglas de trabajo para agentes
+
+1. **Lee este documento antes de tocar código** y respeta las reglas de las secciones 4–7.
+2. **Desarrollo incremental:** una tarea a la vez. No reescribas archivos no relacionados con la tarea actual.
+3. **No inventes requisitos:** si algo es ambiguo, pregunta antes de cambiar comportamiento crítico (permisos, overlay, opacidad, manifiesto).
+4. **Verifica antes de afirmar:** compila y ejecuta lint tras cambios estructurales; no des una tarea por terminada sin evidencia.
+5. **Mantén el estilo:** nombres, estructura por paquetes, comentarios en español y patrones existentes (`StateFlow`, Factory manual, `runCatching`, llamadas seguras).
+6. **Privacidad primero:** cualquier propuesta que requiera red, cuentas o telemetría debe rechazarse.
