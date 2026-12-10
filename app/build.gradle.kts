@@ -68,6 +68,66 @@ android {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Privacidad: el manifiesto fusionado no puede declarar permisos de red.
+// Se ejecuta antes de assemble<Variante> y de check.
+// ---------------------------------------------------------------------------
+androidComponents {
+    onVariants { variant ->
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val variantId = variant.name
+        val manifestTaskName = "process${variantName}Manifest"
+        val mergedManifest = layout.buildDirectory.file(
+            "intermediates/merged_manifests/$variantId/$manifestTaskName/AndroidManifest.xml"
+        )
+
+        val verifyNetworkTask = tasks.register("verify${variantName}NoNetworkPermissions") {
+            group = "verification"
+            description = "Falla si el manifiesto fusionado de $variantId declara permisos de red."
+            dependsOn(manifestTaskName)
+            inputs.file(mergedManifest)
+
+            doLast {
+                val manifestFile = mergedManifest.get().asFile
+                if (!manifestFile.isFile) {
+                    throw GradleException("No se encontró el manifiesto fusionado: $manifestFile")
+                }
+
+                val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                factory.isNamespaceAware = true
+                val document = factory.newDocumentBuilder().parse(manifestFile)
+                val nodes = document.getElementsByTagName("uses-permission")
+                val declared = buildSet {
+                    for (index in 0 until nodes.length) {
+                        val element = nodes.item(index) as? org.w3c.dom.Element ?: continue
+                        val name = element.getAttributeNS(
+                            "http://schemas.android.com/apk/res/android",
+                            "name"
+                        )
+                        if (name.isNotBlank()) add(name)
+                    }
+                }
+
+                val forbidden = listOf(
+                    "android.permission.INTERNET",
+                    "android.permission.ACCESS_NETWORK_STATE"
+                )
+                val found = forbidden.filter { it in declared }
+                if (found.isNotEmpty()) {
+                    throw GradleException(
+                        "Permisos de red prohibidos en ${manifestFile.absolutePath}: " +
+                            found.joinToString()
+                    )
+                }
+                logger.lifecycle("Sin permisos de red en $variantId: OK")
+            }
+        }
+
+        tasks.matching { it.name == "assemble$variantName" || it.name == "check" }
+            .configureEach { dependsOn(verifyNetworkTask) }
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -75,7 +135,6 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -89,4 +148,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
 }
