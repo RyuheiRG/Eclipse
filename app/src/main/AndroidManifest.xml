@@ -41,6 +41,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".dimmer.DimmerForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="screen_dimmer_overlay" />
+        </service>
+
+        <!--
+            Mosaico de Ajustes Rápidos. Es el único componente exportado además
+            de la activity, y queda protegido por BIND_QUICK_SETTINGS_TILE: solo
+            el sistema puede enlazarlo.
+        -->
+        <service
+            android:name=".dimmer.EclipseTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_eclipse_tile"
+            android:label="Eclipse"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

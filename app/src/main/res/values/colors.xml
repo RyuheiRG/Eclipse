@@ -8,4 +8,7 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="eclipse_black">#FF07070A</color>
+
+    <!-- Fondo del icono adaptativo: mismo tono oscuro del arte del eclipse. -->
+    <color name="ic_launcher_background">#FF121824</color>
 </resources>

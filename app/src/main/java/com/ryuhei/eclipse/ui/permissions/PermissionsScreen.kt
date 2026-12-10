@@ -11,17 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
@@ -48,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -56,15 +56,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ryuhei.eclipse.R
 import com.ryuhei.eclipse.permissions.PermissionManager
 import com.ryuhei.eclipse.permissions.PermissionStatus
-import com.ryuhei.eclipse.ui.theme.EclipseTheme
 
 /**
- * Pantalla de bienvenida de la Fase 1: explica y solicita los permisos
- * especiales que Eclipse necesita. Mientras falte alguno, muestra tarjetas
- * con una acción directa a los Ajustes de Android.
+ * Puerta de permisos de Eclipse: muestra la pantalla de consentimiento mientras
+ * falte algún permiso y compone [grantedContent] cuando todos están concedidos.
+ *
+ * Al volver de Ajustes de Android (ON_RESUME) se revalida el estado, de modo
+ * que revocar un permiso devuelve automáticamente a esta pantalla.
  */
 @Composable
-fun PermissionsScreen(modifier: Modifier = Modifier) {
+fun PermissionsScreen(
+    modifier: Modifier = Modifier,
+    grantedContent: @Composable () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf(PermissionManager.currentStatus(context)) }
@@ -88,7 +92,7 @@ fun PermissionsScreen(modifier: Modifier = Modifier) {
     }
 
     if (status.allGranted) {
-        PermissionsReady(modifier = modifier)
+        grantedContent()
     } else {
         PendingPermissions(
             status = status,
@@ -122,7 +126,8 @@ private fun PendingPermissions(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -312,47 +317,6 @@ private fun PendingPill() {
     }
 }
 
-@Composable
-private fun PermissionsReady(modifier: Modifier = Modifier) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 32.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = stringResource(R.string.permissions_ready_icon),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(96.dp)
-            )
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = stringResource(R.string.permissions_ready_title),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.permissions_ready_message),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(28.dp))
-            EclipseMark(modifier = Modifier.size(72.dp))
-        }
-    }
-}
-
 /** Marca visual de Eclipse: un disco ámbar parcialmente eclipsado. */
 @Composable
 private fun EclipseMark(modifier: Modifier = Modifier) {
@@ -388,12 +352,4 @@ private fun Context.openSystemSettings(intent: Intent) {
         .onFailure {
             runCatching { startActivity(PermissionManager.appDetailsIntent(this)) }
         }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF07070A)
-@Composable
-private fun PermissionsReadyPreview() {
-    EclipseTheme {
-        PermissionsReady()
-    }
 }

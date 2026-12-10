@@ -27,8 +27,45 @@
     <string name="permission_notifications_settings">Abrir ajustes de la app</string>
     <string name="permission_notifications_icon">Icono de notificaciones</string>
 
-    <!-- Todo listo -->
-    <string name="permissions_ready_title">Todo listo</string>
-    <string name="permissions_ready_message">Eclipse tiene todos los permisos que necesita. Ya puedes usar el filtro nocturno.</string>
-    <string name="permissions_ready_icon">Todos los permisos concedidos</string>
+    <!-- Pantalla principal del filtro -->
+    <string name="dimmer_tagline">Filtro nocturno por encima de todo, sin fatiga visual.</string>
+    <string name="dimmer_status_active">Activo</string>
+    <string name="dimmer_status_paused">Pausado</string>
+    <string name="dimmer_status_off">Apagado</string>
+    <string name="dimmer_start">Encender Eclipse</string>
+    <string name="dimmer_stop">Apagar Eclipse</string>
+    <string name="dimmer_pause">Pausar</string>
+    <string name="dimmer_resume">Reanudar</string>
+
+    <!-- Presets -->
+    <string name="presets_title">Presets rápidos</string>
+    <string name="preset_read">Lectura</string>
+    <string name="preset_night">Noche</string>
+    <string name="preset_total">Eclipse Total</string>
+
+    <!-- Controles deslizantes -->
+    <string name="sliders_title">Ajustes finos</string>
+    <string name="slider_brightness_label">Brillo del hardware</string>
+    <string name="slider_brightness_description">Brillo físico de la pantalla, de 0 a 100 por ciento</string>
+    <string name="brightness_auto_overridden_notice">Brillo automático desactivado para que el control manual responda al instante.</string>
+    <string name="slider_filter_label">Filtro Eclipse (Extra bajo)</string>
+    <string name="slider_filter_description">Intensidad del filtro Eclipse, de 0 a 80 por ciento</string>
+    <string name="slider_warmth_label">Tinte cálido (Ámbar)</string>
+    <string name="slider_warmth_description">Intensidad del tinte ámbar, de 0 a 100 por ciento</string>
+    <string name="percentage_format">%1$d %%</string>
+
+    <!-- Notificación del servicio en primer plano -->
+    <string name="notification_channel_name">Filtro Eclipse</string>
+    <string name="notification_channel_description">Notificación persistente con controles para pausar o apagar el filtro.</string>
+    <string name="notification_title">Eclipse activo</string>
+    <string name="notification_text_active">Filtro nocturno en ejecución</string>
+    <string name="notification_text_paused">Filtro pausado temporalmente</string>
+    <string name="notification_action_pause">Pausar</string>
+    <string name="notification_action_resume">Reanudar</string>
+    <string name="notification_action_stop">Apagar</string>
+
+    <!-- Mosaico de Ajustes Rápidos -->
+    <string name="tile_subtitle_filter">Filtro %1$d %%</string>
+    <string name="tile_subtitle_paused">Pausado</string>
+    <string name="tile_subtitle_off">Apagado</string>
 </resources>
