@@ -8,6 +8,7 @@
 - **Paquete / applicationId:** `com.ryuhei.eclipse`
 - **Propósito:** reducir el brillo de la pantalla por debajo del mínimo del hardware para uso nocturno sin fatiga visual.
 - **Privacidad:** 100 % local y offline. Sin servidores, cuentas, analíticas ni permisos de red.
+- **Licencia:** GNU GPL v3.0 (`LICENSE`). Cualquier obra derivada debe seguir siendo software libre y mantener disponible el código fuente.
 - **Stack:**
   - Kotlin 100 %, Jetpack Compose + Material 3, Single-Activity.
   - MVVM con `StateFlow` e inyección manual (`ViewModelProvider.Factory`). No añadir Dagger/Hilt.
@@ -152,6 +153,8 @@ Checklist mínima:
 - [ ] `DimmerForegroundService` sigue `exported="false"` y el mosaico conserva `BIND_QUICK_SETTINGS_TILE`.
 - [ ] La opacidad efectiva nunca supera `0.80f`.
 - [ ] La UI sigue siendo usable con TalkBack y áreas táctiles de `48.dp`.
+- [ ] `assembleRelease` genera un APK firmado (v2 + v3) cuando existe `keystore.properties`.
+- [ ] Ni el keystore (`*.jks`/`*.keystore`) ni `keystore.properties` están versionados en Git.
 
 ---
 
@@ -169,9 +172,18 @@ feat(brightness): sincronizar el slider con el brillo del sistema
 ```
 
 Tipos: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`. Prohibidos mensajes genéricos como `cambios`, `update`, `fix` o `mejoras`.
-- **No subir ruido local:** `.idea/` (incluido `vcs.xml`), `build/`, `local.properties`, `.gradle/` y APKs quedan fuera de Git.
+- **No subir ruido local:** `.idea/` (incluido `vcs.xml`), `build/`, `local.properties`, `.gradle/`, APKs y **cualquier keystore o `keystore.properties`** quedan fuera de Git.
 - **Documentación sincronizada:** si cambian arquitectura, permisos, comportamiento del servicio, UI o flujo de trabajo, actualiza `README.md` y este `AGENTS.md` en el mismo cambio.
 - **Ramas:** `feature/...`, `fix/...`, `docs/...`; `main` siempre compilable.
+- **Licencia:** todo el código se publica bajo GPL-3.0. No se aceptan contribuciones con licencias incompatibles ni dependencias propietarias.
+
+### Firma y releases
+
+- **Nunca** versionar keystores, contraseñas ni `keystore.properties`. `.gitignore` ya excluye `*.jks`, `*.keystore` y `keystore.properties`.
+- La firma de release se configura en `app/build.gradle.kts` leyendo `keystore.properties`; si no existe, el build genera un APK sin firmar (apto solo para diagnóstico).
+- El keystore oficial vive **fuera del repositorio** (`C:\Users\darkr\keystores\eclipse-release.jks`), con alias `eclipse`, RSA 4096 y validez de 10 000 días.
+- Antes de etiquetar una release: incrementar `versionCode`, comprobar `assembleRelease` + `lintDebug`, verificar la firma con `apksigner verify --print-certs` y anotar el SHA-256 del APK.
+- Etiquetas en formato `vX.Y.Z` sobre `main`; la release de GitHub adjunta el APK firmado y su checksum.
 
 ---
 

@@ -12,6 +12,7 @@
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![DataStore](https://img.shields.io/badge/DataStore-Preferences-3DDC84?logo=android&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
+![Licencia](https://img.shields.io/badge/Licencia-GPL--3.0-blue)
 
 ---
 
@@ -85,6 +86,22 @@ Las cuatro fases están completadas:
 
 ---
 
+## Descarga e instalación
+
+La versión firmada se publica en [GitHub Releases](https://github.com/RyuheiRG/Eclipse/releases):
+
+1. Descarga el `app-release.apk` de la última release.
+2. Permite la instalación desde orígenes desconocidos para el navegador o el gestor de archivos.
+3. Instala el APK y concede los permisos que pide Eclipse al abrirse.
+
+> Verifica el checksum si quieres asegurarte de que el binario es el publicado:
+>
+> ```powershell
+> Get-FileHash .\app-release.apk -Algorithm SHA256
+> ```
+
+---
+
 ## Permisos
 
 | Permiso | Uso | Cuándo se solicita |
@@ -131,6 +148,14 @@ Sin Dagger/Hilt: las dependencias se construyen a mano para mantener el APK pequ
 ---
 
 ## Estructura del proyecto
+
+```text
+.
+├── LICENSE                            # GNU General Public License v3.0
+├── README.md · AGENTS.md              # Documentación y reglas del proyecto
+├── keystore.properties                # Credenciales de firma locales (ignorado por Git)
+└── app/                               # Módulo Android
+```
 
 ```text
 app/src/main/java/com/ryuhei/eclipse/
@@ -198,6 +223,51 @@ El informe de lint queda en `app/build/reports/lint-results-debug.html`.
 
 ---
 
+## Firma y release
+
+La firma de release se lee de `keystore.properties` en la raíz del proyecto, que **está ignorado por Git**. Si el fichero no existe (clon limpio, CI), `assembleRelease` sigue funcionando pero genera un APK sin firmar, no instalable.
+
+### Crear el keystore (solo la primera vez)
+
+```powershell
+keytool -genkeypair -v `
+  -keystore C:\Users\<usuario>\keystores\eclipse-release.jks `
+  -alias eclipse -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Guarda el `.jks` y su contraseña en un gestor de contraseñas o copia cifrada: **sin esa clave no podrás publicar actualizaciones** con el mismo `applicationId`.
+
+### `keystore.properties`
+
+```properties
+storeFile=C:/Users/<usuario>/keystores/eclipse-release.jks
+storePassword=...
+keyAlias=eclipse
+keyPassword=...
+```
+
+### Compilar y verificar
+
+```powershell
+.\gradlew.bat assembleRelease --console=plain
+apksigner verify --print-certs app\build\outputs\apk\release\app-release.apk
+```
+
+- APK firmado: `app/build/outputs/apk/release/app-release.apk`
+- Firma: RSA 4096 con esquemas **v2 + v3** y validez de 10 000 días.
+- Para Play Store se usaría `bundleRelease` (AAB), también firmado con esta configuración.
+
+### Publicar
+
+```powershell
+git tag -a v1.0.0 -m "Eclipse 1.0.0"
+git push origin v1.0.0
+```
+
+Después se adjunta el APK firmado a la release de GitHub junto con su SHA-256.
+
+---
+
 ## Uso rápido
 
 1. Abre Eclipse y concede los tres permisos (ajustes del sistema, superposición y notificaciones en Android 13+).
@@ -246,6 +316,32 @@ feat(tile): añadir mosaico de Ajustes Rápidos
 ```
 
 Tipos habituales: `feat`, `fix`, `docs`, `refactor`, `style`, `test` y `chore`. Se evitan mensajes genéricos como `cambios`, `update` o `fix`.
+
+### Releases
+
+- Cada versión se etiqueta como `vX.Y.Z` sobre `main` (por ejemplo `v1.0.0`).
+- Antes de etiquetar: `assembleRelease` + `lintDebug` correctos y `versionCode` incrementado.
+- La release de GitHub incluye el APK firmado y su SHA-256.
+
+---
+
+## Licencia
+
+Eclipse se distribuye bajo la **GNU General Public License v3.0**. Puedes usar, estudiar, modificar y redistribuir el código siempre que las obras derivadas mantengan la misma licencia y sigan siendo software libre.
+
+```text
+Copyright (C) 2026 RyuheiRG
+
+Este programa es software libre: puedes redistribuirlo y/o modificarlo
+bajo los términos de la GNU General Public License publicada por la Free
+Software Foundation, en su versión 3 o cualquier versión posterior.
+
+Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA,
+ni siquiera la garantía implícita de COMERCIALIZACIÓN o IDONEIDAD PARA UN
+FIN PARTICULAR. Consulta la GNU General Public License para más detalles.
+```
+
+Texto completo en [`LICENSE`](LICENSE) · <https://www.gnu.org/licenses/gpl-3.0.html>
 
 ---
 
