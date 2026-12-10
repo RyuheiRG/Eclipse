@@ -62,7 +62,7 @@ EclipseTileService (Ajustes Rápidos)
 
 ## Estado del proyecto
 
-Las cuatro fases están completadas:
+Las cinco fases están completadas:
 
 - [x] **Fase 1 — Permisos y base segura**
   - Manifiesto sin permisos de red y con el servicio interno como `exported="false"`.
@@ -83,6 +83,11 @@ Las cuatro fases están completadas:
   - `EclipseTileService` con estados Activo / Pausado / Apagado y subtítulo con porcentaje.
   - Al pulsar sin permiso de superposición, abre la app para concederlo (`PendingIntent` en Android 14+).
   - Icono vectorial propio y soporte de iconos temáticos monocromos.
+- [x] **Fase 5 — Endurecimiento y distribución**
+  - Firma de release (RSA 4096, esquemas v2 + v3) y licencia GPL-3.0.
+  - Sin copias de seguridad ni transferencia de datos entre dispositivos.
+  - Chequeo automático de permisos de red sobre el manifiesto fusionado.
+  - Modelo de amenaza y verificación de firma documentados.
 
 ---
 
@@ -94,11 +99,15 @@ La versión firmada se publica en [GitHub Releases](https://github.com/RyuheiRG/
 2. Permite la instalación desde orígenes desconocidos para el navegador o el gestor de archivos.
 3. Instala el APK y concede los permisos que pide Eclipse al abrirse.
 
-> Verifica el checksum si quieres asegurarte de que el binario es el publicado:
+> Verifica el checksum y la firma si quieres asegurarte de que el binario es el publicado:
 >
 > ```powershell
 > Get-FileHash .\app-release.apk -Algorithm SHA256
+> apksigner verify --print-certs .\app-release.apk
 > ```
+>
+> La huella SHA-256 del certificado de firma debe coincidir con la publicada en el README
+> (sección **Modelo de amenaza**).
 
 ---
 
@@ -118,6 +127,7 @@ Eclipse **nunca** declara `android.permission.INTERNET` ni `android.permission.A
 ## Seguridad y failsafes
 
 - **Cero red:** sin permisos de red, sin servidores, sin cuentas y sin analíticas.
+- **Sin copias de seguridad:** `android:allowBackup="false"` y reglas de extracción que excluyen todos los dominios, incluida la transferencia directa entre dispositivos.
 - **Componentes privados:** `DimmerForegroundService` es `exported="false"`. No hay `BroadcastReceiver` internos.
 - **Mosaico protegido:** `EclipseTileService` es `exported="true"` pero exige `android.permission.BIND_QUICK_SETTINGS_TILE`, por lo que solo el sistema puede enlazarlo.
 - **Overlay pasivo (anti-tapjacking):** la ventana es no enfocable y no táctil, y cubre también la barra de estado y la de navegación.
@@ -125,6 +135,46 @@ Eclipse **nunca** declara `android.permission.INTERNET` ni `android.permission.A
 - **Pausa inmediata:** notificación con acciones y mosaico permiten desactivar el filtro en un toque, incluso cuando Android muestra el aviso de superposición.
 - **Intentos seguros:** `PendingIntent` inmutables con paquete explícito.
 - **Sin `!!`:** todo el código Kotlin usa llamadas seguras, valores por defecto o `requireNotNull` con mensaje.
+
+---
+
+## Modelo de amenaza
+
+Eclipse está pensado para un dispositivo **no rooteado**, con la depuración USB desactivada y el APK instalado desde la release oficial.
+
+### Qué queda protegido
+
+- **Red:** no declara `INTERNET` ni `ACCESS_NETWORK_STATE`; el kernel impide abrir sockets TCP a su UID.
+- **Invocación externa:** solo `MainActivity` y el mosaico son accesibles; el mosaico exige `BIND_QUICK_SETTINGS_TILE` y el servicio es `exported="false"`.
+- **Datos:** viven en el almacenamiento privado de la app y no entran en copias de seguridad ni en transferencias entre dispositivos.
+- **Entrada:** el overlay no es táctil ni enfocable; no hay servicios de accesibilidad, `MediaProjection`, `WebView` ni carga dinámica de código.
+- **Actualizaciones:** Android solo acepta APKs firmados con el mismo certificado.
+
+### Qué queda fuera de su alcance
+
+- Un dispositivo **rooteado** o con depuración USB autorizada a un PC no confiable.
+- Apps con **servicios de accesibilidad** o **superposición** maliciosos (pueden simular toques o dibujar encima).
+- Un **APK modificado** instalado desde fuera de la release oficial.
+- El robo de la **keystore** de firma: permitiría publicar una actualización que Android aceptaría como legítima.
+- Compromisos del sistema operativo, del firmware de HyperOS o de Google Play Services.
+
+### Verificación de integridad
+
+Certificado de firma (SHA-256):
+
+```text
+AB:F8:F4:4E:7F:BC:0D:0E:61:A2:E2:90:B8:D7:D9:14:3D:12:13:A4:9E:83:C1:9A:6A:F0:92:81:CE:25:7A:26
+```
+
+```powershell
+apksigner verify --print-certs app-release.apk
+```
+
+La huella debe coincidir con la de arriba. Cada release publica además el SHA-256 del APK en sus notas.
+
+### Reportar una vulnerabilidad
+
+Usa **Security → Report a vulnerability** en GitHub para enviar un aviso privado. Evita abrir un issue público con detalles explotables.
 
 ---
 
@@ -182,7 +232,7 @@ app/src/main/res/
 ├── mipmap-anydpi/                     # Icono adaptativo (API 26+)
 ├── mipmap-{m,h,x,xx,xxx}hdpi/         # Iconos de respaldo y capa foreground
 ├── values/                            # strings, colors y themes
-└── xml/                               # Reglas de backup
+└── xml/                               # Reglas de extracción de datos (sin backup)
 ```
 
 ---
@@ -211,7 +261,11 @@ En Windows:
 ```powershell
 .\gradlew.bat assembleDebug --console=plain
 .\gradlew.bat lintDebug --console=plain
+.\gradlew.bat verifyReleaseNoNetworkPermissions --console=plain
 ```
+
+`assembleDebug`, `assembleRelease` y `check` ejecutan automáticamente la verificación de red
+(`verifyDebugNoNetworkPermissions` / `verifyReleaseNoNetworkPermissions`).
 
 El APK de depuración se genera en:
 
@@ -281,6 +335,7 @@ Después se adjunta el APK firmado a la release de GitHub junto con su SHA-256.
 - `opacity`: último nivel del filtro, por defecto `0.40`, saneado a `0.0..0.80`.
 - `warmth`: último tinte cálido, por defecto `0.15`, saneado a `0.0..1.0`.
 - Los cambios de slider se guardan con un *debounce* de 200 ms; los presets y el encendido guardan de inmediato para que el servicio cargue siempre el estado correcto.
+- Esos ajustes **no se incluyen en copias de seguridad** ni en la transferencia entre dispositivos.
 
 ---
 

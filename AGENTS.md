@@ -1,6 +1,6 @@
 # AGENTS.md — Eclipse (Screen Dimmer App)
 
-> Documento de referencia para agentes y colaboradores. Describe la arquitectura real (fases 1–4 completadas) y las reglas que **nunca** deben romperse.
+> Documento de referencia para agentes y colaboradores. Describe la arquitectura real (fases 1–5 completadas) y las reglas que **nunca** deben romperse.
 
 ## 1. Identidad y arquitectura
 
@@ -8,6 +8,7 @@
 - **Paquete / applicationId:** `com.ryuhei.eclipse`
 - **Propósito:** reducir el brillo de la pantalla por debajo del mínimo del hardware para uso nocturno sin fatiga visual.
 - **Privacidad:** 100 % local y offline. Sin servidores, cuentas, analíticas ni permisos de red.
+- **Sin copias de seguridad:** `android:allowBackup="false"` y `data_extraction_rules.xml` excluyendo todos los dominios (incluida la transferencia entre dispositivos). Los ajustes nunca salen del teléfono.
 - **Licencia:** GNU GPL v3.0 (`LICENSE`). Cualquier obra derivada debe seguir siendo software libre y mantener disponible el código fuente.
 - **Stack:**
   - Kotlin 100 %, Jetpack Compose + Material 3, Single-Activity.
@@ -90,6 +91,7 @@ app/src/main/java/com/ryuhei/eclipse/
   - `FLAG_LAYOUT_NO_LIMITS`
 - **PendingIntents:** siempre inmutables (`FLAG_IMMUTABLE`) y con paquete explícito (`setPackage`).
 - **Permisos:** solo los ya declarados (`WRITE_SETTINGS`, `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`). Cualquier permiso nuevo requiere justificación y revisión.
+- **Sin backups:** `android:allowBackup` debe seguir en `false` y `data_extraction_rules.xml` debe excluir `root`, `file`, `database`, `sharedpref` y `external` tanto en `cloud-backup` como en `device-transfer`. No reintroduzcas `backup_rules.xml`.
 - **Sin `!!`:** prohibido en Kotlin. Usa `?.`, valores por defecto o `requireNotNull` con mensaje.
 
 ---
@@ -124,6 +126,7 @@ app/src/main/java/com/ryuhei/eclipse/
 - **Ciclo de vida:** cancela jobs y scopes en `onDestroy()`; cierra `ContentObserver` con `awaitClose`; limpia referencias a `View` y `WindowManager` para evitar fugas.
 - **Servicio seguro:** usa `ServiceCompat.startForeground` y captura `IllegalStateException`/`SecurityException`; detén el servicio con `stopSelfSafely()`.
 - **Sin dependencias innecesarias:** antes de añadir una librería, justifica el peso y el impacto en privacidad/APK. Nunca dependencias con red.
+- **Release ligero:** `ui-tooling` y `ui-tooling-preview` van en `debugImplementation`; el APK de release no debe incluir herramientas de previsualización.
 - **Iconografía:** el icono adaptativo vive en `mipmap-anydpi` con foreground en `mipmap-*` y color `ic_launcher_background`. No reintroduzcas el icono de plantilla de Android.
 
 ---
@@ -135,6 +138,7 @@ Tras cada cambio estructural (y antes de dar una tarea por terminada):
 ```powershell
 .\gradlew.bat assembleDebug --console=plain
 .\gradlew.bat lintDebug --console=plain
+.\gradlew.bat verifyReleaseNoNetworkPermissions --console=plain
 ```
 
 En macOS/Linux:
@@ -142,6 +146,7 @@ En macOS/Linux:
 ```bash
 ./gradlew assembleDebug
 ./gradlew lintDebug
+./gradlew verifyReleaseNoNetworkPermissions
 ```
 
 Checklist mínima:
@@ -149,7 +154,9 @@ Checklist mínima:
 - [ ] `assembleDebug` termina con `BUILD SUCCESSFUL`.
 - [ ] `lintDebug` termina sin errores (las advertencias nuevas deben justificarse o corregirse).
 - [ ] No hay `!!` en `app/src/main/java`.
+- [ ] `verifyDebugNoNetworkPermissions` y `verifyReleaseNoNetworkPermissions` pasan (se ejecutan solos con `assemble*` y `check`).
 - [ ] El manifiesto fusionado no contiene `INTERNET` ni `ACCESS_NETWORK_STATE`.
+- [ ] `android:allowBackup` sigue en `false` y no hay `fullBackupContent`/`backup_rules.xml`.
 - [ ] `DimmerForegroundService` sigue `exported="false"` y el mosaico conserva `BIND_QUICK_SETTINGS_TILE`.
 - [ ] La opacidad efectiva nunca supera `0.80f`.
 - [ ] La UI sigue siendo usable con TalkBack y áreas táctiles de `48.dp`.
@@ -173,7 +180,7 @@ feat(brightness): sincronizar el slider con el brillo del sistema
 
 Tipos: `feat`, `fix`, `docs`, `refactor`, `style`, `test`, `chore`. Prohibidos mensajes genéricos como `cambios`, `update`, `fix` o `mejoras`.
 - **No subir ruido local:** `.idea/` (incluido `vcs.xml`), `build/`, `local.properties`, `.gradle/`, APKs y **cualquier keystore o `keystore.properties`** quedan fuera de Git.
-- **Documentación sincronizada:** si cambian arquitectura, permisos, comportamiento del servicio, UI o flujo de trabajo, actualiza `README.md` y este `AGENTS.md` en el mismo cambio.
+- **Documentación sincronizada:** si cambian arquitectura, permisos, comportamiento del servicio, UI, modelo de amenaza o flujo de trabajo, actualiza `README.md` y este `AGENTS.md` en el mismo cambio. El fingerprint del certificado del README debe coincidir con `apksigner verify --print-certs`.
 - **Ramas:** `feature/...`, `fix/...`, `docs/...`; `main` siempre compilable.
 - **Licencia:** todo el código se publica bajo GPL-3.0. No se aceptan contribuciones con licencias incompatibles ni dependencias propietarias.
 
