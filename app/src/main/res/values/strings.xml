@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">Eclipse</string>
+
+    <!-- Pantalla de permisos -->
+    <string name="permissions_tagline">Atenúa la pantalla más allá del mínimo del sistema, sin fatiga visual.</string>
+    <string name="permissions_pending_heading">Permisos pendientes</string>
+    <string name="permissions_pending_subtitle">Eclipse necesita estos accesos para funcionar. Vuelve aquí después de concederlos: el estado se actualizará solo.</string>
+    <string name="permissions_footer">Eclipse funciona 100 % offline: sin red, sin cuentas y sin analíticas.</string>
+    <string name="permissions_status_pending">Pendiente</string>
+
+    <!-- Permiso: ajustes del sistema -->
+    <string name="permission_write_settings_title">Modificar ajustes del sistema</string>
+    <string name="permission_write_settings_description">Permite ajustar el brillo del sistema para que el filtro nocturno se adapte con precisión.</string>
+    <string name="permission_write_settings_action">Permitir ajustes del sistema</string>
+    <string name="permission_write_settings_icon">Icono de ajustes del sistema</string>
+
+    <!-- Permiso: overlay -->
+    <string name="permission_overlay_title">Mostrar sobre otras apps</string>
+    <string name="permission_overlay_description">Necesario para dibujar la capa oscura de Eclipse por encima de todas las aplicaciones y menús.</string>
+    <string name="permission_overlay_action">Permitir superposición</string>
+    <string name="permission_overlay_icon">Icono de superposición de pantalla</string>
+
+    <!-- Permiso: notificaciones -->
+    <string name="permission_notifications_title">Notificaciones</string>
+    <string name="permission_notifications_description">Muestra el control rápido de Eclipse y permite pausar el filtro sin abrir la app.</string>
+    <string name="permission_notifications_action">Permitir notificaciones</string>
+    <string name="permission_notifications_settings">Abrir ajustes de la app</string>
+    <string name="permission_notifications_icon">Icono de notificaciones</string>
+
+    <!-- Todo listo -->
+    <string name="permissions_ready_title">Todo listo</string>
+    <string name="permissions_ready_message">Eclipse tiene todos los permisos que necesita. Ya puedes usar el filtro nocturno.</string>
+    <string name="permissions_ready_icon">Todos los permisos concedidos</string>
+</resources>

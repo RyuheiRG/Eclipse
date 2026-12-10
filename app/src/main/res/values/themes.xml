@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Tema oscuro base para evitar destellos blancos antes de que Compose dibuje. -->
+    <style name="Theme.Eclipse" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/eclipse_black</item>
+        <item name="android:statusBarColor">@color/eclipse_black</item>
+        <item name="android:navigationBarColor">@color/eclipse_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
