@@ -84,13 +84,19 @@ class SystemBrightnessManager(context: Context) {
                     trySend(readBrightness())
                 }
             }
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS),
-                false,
-                observer
-            )
+            // Si el fabricante rechaza el registro, no se propaga la excepción:
+            // el flujo queda con la lectura inicial y sin observador.
+            runCatching {
+                contentResolver.registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS),
+                    false,
+                    observer
+                )
+            }
             trySend(readBrightness())
-            awaitClose { contentResolver.unregisterContentObserver(observer) }
+            awaitClose {
+                runCatching { contentResolver.unregisterContentObserver(observer) }
+            }
         }
     ).distinctUntilChanged()
 
@@ -103,13 +109,17 @@ class SystemBrightnessManager(context: Context) {
                     trySend(readAutoBrightness())
                 }
             }
-            contentResolver.registerContentObserver(
-                Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE),
-                false,
-                observer
-            )
+            runCatching {
+                contentResolver.registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE),
+                    false,
+                    observer
+                )
+            }
             trySend(readAutoBrightness())
-            awaitClose { contentResolver.unregisterContentObserver(observer) }
+            awaitClose {
+                runCatching { contentResolver.unregisterContentObserver(observer) }
+            }
         }
     ).distinctUntilChanged()
 

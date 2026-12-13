@@ -11,7 +11,6 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -20,6 +19,7 @@ import androidx.core.app.ServiceCompat
 import com.ryuhei.eclipse.MainActivity
 import com.ryuhei.eclipse.R
 import com.ryuhei.eclipse.data.DimmerPreferencesRepository
+import com.ryuhei.eclipse.permissions.PermissionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,7 +67,7 @@ class DimmerForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Nunca dibujamos el overlay sin el permiso explícito del usuario.
-        if (!Settings.canDrawOverlays(this)) {
+        if (!PermissionManager.canDrawOverlays(this)) {
             stopSelfSafely()
             return START_NOT_STICKY
         }
@@ -261,18 +261,22 @@ class DimmerForegroundService : Service() {
     // ---------------------------------------------------------------------
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = getString(R.string.notification_channel_description)
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-            lockscreenVisibility = NotificationCompat.VISIBILITY_SECRET
+        // Un fallo del fabricante creando el canal no debe impedir el servicio:
+        // la notificación se publica igual en el canal por defecto.
+        runCatching {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.notification_channel_description)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_SECRET
+            }
+            notificationManager?.createNotificationChannel(channel)
         }
-        notificationManager?.createNotificationChannel(channel)
     }
 
     private fun startForegroundSafely(): Boolean {

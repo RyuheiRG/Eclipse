@@ -38,19 +38,26 @@ object PermissionManager {
 
     /** a) Modificar ajustes del sistema (brillo). */
     fun canWriteSettings(context: Context): Boolean =
-        Settings.System.canWrite(context)
+        runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
 
     /** b) Mostrar sobre otras apps (overlay). */
     fun canDrawOverlays(context: Context): Boolean =
-        Settings.canDrawOverlays(context)
+        runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 
-    /** c) Notificaciones: solo es un permiso en runtime desde Android 13 (API 33). */
+    /**
+     * c) Notificaciones: solo es un permiso en runtime desde Android 13 (API 33).
+     *
+     * Si el fabricante lanza al consultar el permiso, se trata como no concedido:
+     * la UI vuelve a pedirlo en lugar de cerrarse.
+     */
     fun canPostNotifications(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
+            runCatching {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
         } else {
             true
         }
