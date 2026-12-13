@@ -27,7 +27,7 @@
 app/src/main/java/com/ryuhei/eclipse/
 ├── MainActivity.kt                    # Edge-to-edge, tema y composición raíz
 ├── data/
-│   └── DimmerPreferencesRepository.kt # DataStore: opacity y warmth saneados
+│   └── DimmerPreferencesRepository.kt # DataStore: valores saneados y escrituras seguras
 ├── dimmer/
 │   ├── DimmerStateHolder.kt           # Estado compartido e invariantes
 │   ├── DimmerForegroundService.kt     # FGS, overlay pasivo y notificación
@@ -125,6 +125,7 @@ app/src/main/java/com/ryuhei/eclipse/
 - **Android 14+ (FGS):** mantén `android:foregroundServiceType="specialUse"` y la propiedad `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE = "screen_dimmer_overlay"`.
 - **Ciclo de vida:** cancela jobs y scopes en `onDestroy()`; cierra `ContentObserver` con `awaitClose`; limpia referencias a `View` y `WindowManager` para evitar fugas.
 - **Servicio seguro:** usa `ServiceCompat.startForeground` y captura `IllegalStateException`/`SecurityException`; detén el servicio con `stopSelfSafely()`.
+- **Persistencia tolerante a fallos:** todas las escrituras de DataStore pasan por `writeSafely`. Un `IOException`, una corrupción o una restricción del fabricante descarta el guardado en lugar de cerrar la app. Propaga siempre `CancellationException`; nunca llames a `dataStore.edit` directamente desde la UI o el servicio.
 - **Sin dependencias innecesarias:** antes de añadir una librería, justifica el peso y el impacto en privacidad/APK. Nunca dependencias con red.
 - **Release ligero:** `ui-tooling` y `ui-tooling-preview` van en `debugImplementation`; el APK de release no debe incluir herramientas de previsualización.
 - **Iconografía:** el icono adaptativo vive en `mipmap-anydpi` con foreground en `mipmap-*` y color `ic_launcher_background`. No reintroduzcas el icono de plantilla de Android.

@@ -340,6 +340,7 @@ Después se adjunta el APK firmado a la release de GitHub junto con su SHA-256.
 - `opacity`: último nivel del filtro, por defecto `0.40`, saneado a `0.0..0.80`.
 - `warmth`: último tinte cálido, por defecto `0.15`, saneado a `0.0..1.0`.
 - Los cambios de slider se guardan con un *debounce* de 200 ms; los presets y el encendido guardan de inmediato para que el servicio cargue siempre el estado correcto.
+- Si el dispositivo no puede escribir (disco lleno, fichero corrupto o restricción del fabricante), el cambio se descarta sin cerrar la app y se reintenta en el siguiente ajuste.
 - Esos ajustes **no se incluyen en copias de seguridad** ni en la transferencia entre dispositivos.
 
 ---

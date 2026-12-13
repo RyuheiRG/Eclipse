@@ -2,12 +2,14 @@ package com.ryuhei.eclipse.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ryuhei.eclipse.dimmer.DimmerState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -54,15 +56,32 @@ class DimmerPreferencesRepository(context: Context) {
 
     suspend fun saveOpacity(value: Float) {
         val safeValue = value.coerceIn(DimmerState.MIN_OPACITY, DimmerState.MAX_OPACITY)
-        dataStore.edit { stored ->
+        writeSafely { stored ->
             stored[OPACITY_KEY] = safeValue
         }
     }
 
     suspend fun saveWarmth(value: Float) {
         val safeValue = value.coerceIn(0f, 1f)
-        dataStore.edit { stored ->
+        writeSafely { stored ->
             stored[WARMTH_KEY] = safeValue
+        }
+    }
+
+    /**
+     * Escritura tolerante a fallos: un disco lleno, un fichero corrupto o una
+     * restricción del fabricante no deben cerrar la app. Si la escritura falla,
+     * el ajuste se descarta y se reintentará en el siguiente cambio; el estado
+     * en memoria (DimmerStateHolder) no se ve afectado.
+     */
+    private suspend fun writeSafely(transform: suspend (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit(transform)
+        } catch (e: CancellationException) {
+            // La cancelación del scope debe propagarse, no silenciarse.
+            throw e
+        } catch (e: Exception) {
+            // Sin persistencia, pero sin crash.
         }
     }
 
