@@ -161,6 +161,7 @@ Checklist mínima:
 - [ ] La opacidad efectiva nunca supera `0.80f`.
 - [ ] La UI sigue siendo usable con TalkBack y áreas táctiles de `48.dp`.
 - [ ] `assembleRelease` genera un APK firmado (v2 + v3) cuando existe `keystore.properties`.
+- [ ] **Smoke test del APK de release** en un dispositivo o emulador: abre, enciende el filtro, pausa y apaga sin `FATAL EXCEPTION`. R8 solo corre en release; el debug puede funcionar aunque el release esté roto.
 - [ ] Ni el keystore (`*.jks`/`*.keystore`) ni `keystore.properties` están versionados en Git.
 
 ---

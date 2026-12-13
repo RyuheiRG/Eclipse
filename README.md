@@ -275,6 +275,11 @@ app/build/outputs/apk/debug/app-debug.apk
 
 El informe de lint queda en `app/build/reports/lint-results-debug.html`.
 
+> **Prueba siempre el APK de release**, no solo el de depuración: R8 solo actúa en
+> release y puede romper el arranque aunque `assembleDebug` funcione. Instala
+> `app/build/outputs/apk/release/app-release.apk` en un dispositivo o emulador y
+> comprueba que abre, que se enciende el filtro y que se apaga sin cerrarse.
+
 ---
 
 ## Firma y release
